@@ -31,18 +31,17 @@ r = redis.from_url(os.getenv("REDIS_URL"))
 PROBLEMS_TTL = 60
 
 def problem():
-    data = r.get("problems_classify")
-    if data:
-        problems_classify = json.loads(data.decode("utf-8"))
-        return problems_classify
-    else:
-        problems_classify = [[] for _ in range(11)]
-        models = requests.get("https://kenkoooo.com/atcoder/resources/problem-models.json").json()
-        for id, data in models.items():
-            if data.get("difficulty") is not None:
-                problems_classify[min(max(data.get("difficulty")//400 ,0), 10)].append({ "id": id, "difficulty": data.get("difficulty") })
-        r.set("problems_classify", json.dumps(problems_classify), ex = 24 * 60 * 60)
-        return problems_classify
+    if r.exists("problems:ready"):
+        return
+    problems_classify = [[] for _ in range(11)]
+    models = requests.get("https://kenkoooo.com/atcoder/resources/problem-models.json").json()
+    for id, data in models.items():
+        if data.get("difficulty") is not None:
+            problems_classify[min(max(data.get("difficulty")//400 ,0), 10)].append({ "id": id, "difficulty": data.get("difficulty") })
+
+    r.set("problems_classify", json.dumps(problems_classify), ex = 24 * 60 * 60)
+    return problems_classify
+
 #ランダム
 def random_problem(n):
     return random.choice(problem()[n])
