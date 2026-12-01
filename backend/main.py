@@ -39,8 +39,16 @@ def problem():
         if data.get("difficulty") is not None:
             problems_classify[min(max(data.get("difficulty")//400 ,0), 10)].append({ "id": id, "difficulty": data.get("difficulty") })
 
-    r.set("problems_classify", json.dumps(problems_classify), ex = 24 * 60 * 60)
-    return problems_classify
+    # 一括送信のためのパイプ
+    pipe = r.pipeline()
+    for i, problems in enumerate(problems_classify):
+        key = f"problems:{i}"
+        pipe.delete(key)
+        if problems:
+            pipe.sadd(key, *(json.dumps(p) for p in problems))
+            pipe.expire(key, PROBLEMS_TTL)
+    pipe.set("problems:ready", 1, ex=PROBLEMS_TTL)
+    pipe.execute()
 
 #ランダム
 def random_problem(n):
