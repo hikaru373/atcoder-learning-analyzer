@@ -4,7 +4,6 @@ from fastapi.templating import Jinja2Templates
 import requests
 import redis
 import json
-import random
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -52,7 +51,11 @@ def problem():
 
 #ランダム
 def random_problem(n):
-    return random.choice(problem()[n])
+    problem()
+    data = r.srandmember(f"problems:{n}")
+    if data is None:
+        return None
+    return json.loads(data)
 
 
 # ユーザーのコンテスト履歴を取得
