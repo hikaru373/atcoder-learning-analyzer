@@ -28,6 +28,8 @@ r = redis.from_url(os.getenv("REDIS_URL"))
 
 
 #問題難易度
+PROBLEMS_TTL = 60
+
 def problem():
     data = r.get("problems_classify")
     if data:
