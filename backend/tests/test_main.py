@@ -82,3 +82,19 @@ def test_analyze(client, fake_redis, histories):
 def test_random(client, rating, expected):
     res = client.get("/random", params = {"rating": rating})
     assert res.json()["random_problem"]["id"] == expected
+
+
+# 難易度帯ごとの Set に保存される
+def test_problem_sets(fake_redis):
+    main.problem()
+    assert fake_redis.exists("problems:ready")
+    assert {json.loads(m)["id"] for m in fake_redis.smembers("problems:3")} == {"abc002_c"}
+    assert fake_redis.ttl("problems:3") > 0
+    assert not fake_redis.exists("problems:5")
+
+# 2回目以降はRedisに保存されたものを使う
+def test_problem_cached(fake_redis, monkeypatch):
+    main.problem()
+    monkeypatch.setattr(main.requests, "get", lambda url: pytest.fail("再取得された"))
+    assert main.random_problem(0)["id"] == "abc001_a"
+
