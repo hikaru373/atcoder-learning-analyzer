@@ -4,7 +4,6 @@ from fastapi.templating import Jinja2Templates
 import requests
 import redis
 import json
-import random
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -28,22 +27,35 @@ r = redis.from_url(os.getenv("REDIS_URL"))
 
 
 #問題難易度
+PROBLEMS_TTL = 60
+
 def problem():
-    data = r.get("problems_classify")
-    if data:
-        problems_classify = json.loads(data.decode("utf-8"))
-        return problems_classify
-    else:
-        problems_classify = [[] for _ in range(11)]
-        models = requests.get("https://kenkoooo.com/atcoder/resources/problem-models.json").json()
-        for id, data in models.items():
-            if data.get("difficulty") is not None:
-                problems_classify[min(max(data.get("difficulty")//400 ,0), 10)].append({ "id": id, "difficulty": data.get("difficulty") })
-        r.set("problems_classify", json.dumps(problems_classify), ex = 24 * 60 * 60)
-        return problems_classify
+    if r.exists("problems:ready"):
+        return
+    problems_classify = [[] for _ in range(11)]
+    models = requests.get("https://kenkoooo.com/atcoder/resources/problem-models.json").json()
+    for id, data in models.items():
+        if data.get("difficulty") is not None:
+            problems_classify[min(max(data.get("difficulty")//400 ,0), 10)].append({ "id": id, "difficulty": data.get("difficulty") })
+
+    # 一括送信のためのパイプ
+    pipe = r.pipeline()
+    for i, problems in enumerate(problems_classify):
+        key = f"problems:{i}"
+        pipe.delete(key)
+        if problems:
+            pipe.sadd(key, *(json.dumps(p) for p in problems))
+            pipe.expire(key, PROBLEMS_TTL)
+    pipe.set("problems:ready", 1, ex=PROBLEMS_TTL)
+    pipe.execute()
+
 #ランダム
 def random_problem(n):
-    return random.choice(problem()[n])
+    problem()
+    data = r.srandmember(f"problems:{n}")
+    if data is None:
+        return None
+    return json.loads(data)
 
 
 # ユーザーのコンテスト履歴を取得
@@ -133,7 +145,7 @@ def analyze(request: Request, user = Form(...)):
     result = {"user": user, "rating": rating, "from_diff": from_diff, "to_diff": to_diff, "color": color}
     
     # Redisに保存（期限：1日）
-    r.set(f"user:{user}", json.dumps(result), ex=60) ###
+    r.set(f"user:{user}", json.dumps(result), ex = PROBLEMS_TTL)
     
     #ランダム
     result["random_problem"] = random_problem(min(result["rating"]//400,10))
